@@ -58,12 +58,12 @@ export async function writeDragonBattle(db: Queryable, id: string, battle: Drago
         jsonb_to_recordset($4::jsonb) AS r("characterId" int, xp int, gold int, sigils int, embers int,
           items jsonb, story boolean, equipment text, "equipmentAffixes" jsonb)
     ), created AS (
-      INSERT INTO pvp_drops(id, owner_id, item, count, x, z, affixes, settled_at, public_at, expires_at, party)
-      SELECT d.id, d.owner_id, d.item, d.count, d.x, d.z, d.affixes, stamped.settled_at,
+      INSERT INTO pvp_drops(id, owner_id, item, count, x, z, affixes, enhance, settled_at, public_at, expires_at, party)
+      SELECT d.id, d.owner_id, d.item, d.count, d.x, d.z, d.affixes, d.enhance, stamped.settled_at,
         stamped.settled_at + make_interval(secs => d.exclusive_ms / 1000.0),
         stamped.settled_at + make_interval(secs => d.lifetime_ms / 1000.0), d.party
       FROM stamped CROSS JOIN jsonb_to_record($6::jsonb) AS d(
-        id text, owner_id int, item text, count int, x real, z real, affixes jsonb,
+        id text, owner_id int, item text, count int, x real, z real, affixes jsonb, enhance int,
         exclusive_ms float8, lifetime_ms float8, party jsonb)
       RETURNING settled_at
     )
@@ -74,7 +74,7 @@ export async function writeDragonBattle(db: Queryable, id: string, battle: Drago
       }))),
       battle.defeatedAt,
       JSON.stringify({ ...drop, id: dragonDropKey(battle), owner_id: drop.ownerId,
-        affixes: drop.affixes ?? null, exclusive_ms: drop.exclusiveMs ?? 0,
+        affixes: drop.affixes ?? null, enhance: drop.enhance ?? 0, exclusive_ms: drop.exclusiveMs ?? 0,
         lifetime_ms: drop.lifetimeMs, party: drop.party ?? null })]);
   if (rows.length) {
     const settledAt = rows[0]?.settled_at;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultAppearance, emptyMap, levelDamage, maxMana, mentorPosition, totalXpForLevel } from '@mmo/shared';
+import { combatStats, defaultAppearance, emptyMap, levelDamage, maxMana, mentorPosition, totalXpForLevel } from '@mmo/shared';
 import type { BagSlots, ServerMsg } from '@mmo/shared';
 import { World } from '../src/world';
 import type { WorldPersistence } from '../src/world';
@@ -167,11 +167,53 @@ describe('法师的权威战斗与资源', () => {
     s.world['dealDamage'](s.m, s.p, 1, 1001);
     expect(s.p.mageCast).toBe(current);
   });
-  it('只允许手枪与布甲，冒险者仍可穿戴原装备', () => {
+  it('有在线法师参与击杀时按怪物等级单独判定法师武器，优先保留给最高伤害法师', () => {
+    const world = new World(emptyMap(256), () => .9, undefined, undefined, () => .9, () => .5, () => 1,
+      undefined, () => 0, () => 0, () => 0);
+    const id = world.join('掉落法师', { send() {} }, 0, { x: 80.5, z: 80.5 }, undefined, {}, null,
+      { characterId: 7, classId: 'mage', faction: 'stonewatch', appearance: defaultAppearance('male'), xp: totalXpForLevel(5) });
+    const monster = world.spawnMonster(85.5, 80.5, 'wolf', 5);
+    const p = world['players'].get(id)!, m = world['monstersById'].get(monster)!;
+    m.contributions.set(id, { damage: 10, lastAt: 0 });
+    world['kill'](m, p, 100);
+    const weapon = [...world['drops'].values()].find(drop => drop.item === 'mage_staff_1');
+    expect(weapon?.reservedFor).toEqual({ characterId: 7, until: 10_100 });
+  });
+  it('只允许手枪、法杖与布甲，冒险者仍可穿戴原装备', () => {
     const s = setup(); expect(s.world.equip(s.id, 'sword')).toBe(false);
     expect(s.world.equip(s.id, 'cloth_chest_1')).toBe(true);
     const a = s.world.join('原角色', { send() {} }, 0, undefined, undefined, { sword: 1 });
     expect(s.world.equip(a, 'sword')).toBe(true);
+    const staff = s.world.join('法杖法师', { send() {} }, 0, undefined, undefined, { mage_staff_1: 1 }, null,
+      { characterId: 9, classId: 'mage', faction: 'stonewatch', appearance: defaultAppearance('male') });
+    expect(s.world.equip(staff, 'mage_staff_1')).toBe(true);
+  });
+  it('法杖普通攻击不消耗弹药，移动时伤害八折，站定共鸣提高法术伤害', () => {    const s = setup(30);
+    Object.assign(s.p.equipment, { mainHand: 'mage_staff_7' });
+    Object.assign(s.p.publishedEquipment, { mainHand: 'mage_staff_7' });
+    s.p.stats = combatStats(s.p.equipment);
+    s.p.firearm.rounds = 0;
+    s.world.setTarget(s.id, s.monster, 1, false, true);
+    s.m.hp = s.m.maxHp;
+    s.world['playerAttack'](s.p, 0);
+    const staffHit = s.messages.filter(m => m.t === 'hit').at(-1);
+    expect(staffHit).toBeDefined();
+    expect(staffHit?.damage).toBeGreaterThan(0);
+    expect(s.m.hp).toBeLessThan(s.m.maxHp);
+    expect(s.p.firearm.rounds).toBe(0);
+    expect(s.p.firearm.reloadUntil).toBeNull();
+
+    const damageAt = (still: boolean): number => {
+      const t = setup(30);
+      Object.assign(t.p.equipment, { mainHand: 'mage_staff_7' });
+      Object.assign(t.p.publishedEquipment, { mainHand: 'mage_staff_7' });
+      t.p.stats = combatStats(t.p.equipment);
+      t.p.staffStillSince = still ? -10_000 : 0;
+      t.world.setTarget(t.id, t.monster, 1, false, true);
+      t.world.useSkill(t.id, 'fireBolt', 0);
+      return t.messages.filter(m => m.t === 'hit').at(-1)!.damage;
+    };
+    expect(damageAt(true)).toBeGreaterThan(damageAt(false));
   });
   it('跳跃可躲避地面爆破，但不能躲避寒霜弹；玩家法术伤害按八折结算', () => {
     const s = setup();
