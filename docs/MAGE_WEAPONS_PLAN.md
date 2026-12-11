@@ -803,7 +803,7 @@ readonly staffWeapon?: StaffWeaponSpec;
 
 ## 13. 验收记录
 
-2026-12-11 本地验收（v0.23.0，协议 31，工作区未提交）：
+2026-12-11 本地验收（v0.23.0，协议 31，已提交 `bb8fd39`，PR #12）：
 
 - `pnpm typecheck` 通过。本轮相关 shared/server 单测通过；全量 `pnpm test` 为 1557 通过、10 失败、19 跳过，10 个失败均为 Windows 平台的既有环境问题（symlink EPERM、Unix socket EACCES、bash 路径、CRLF 资源哈希），与法师武器和强化无关。
 - `pnpm bots --count 30 --duration 60`：在线 30/30，快照未知实体 0，`skippedTicks` 0，命中 1054，拾取 136 堆，死亡 42；机器人不是法师，因此 `spellsCompleted/spellHits` 为 0。
